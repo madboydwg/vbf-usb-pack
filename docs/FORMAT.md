@@ -115,6 +115,14 @@ Block 0 is itself ASCII text shaped like a second header, but the loader treats
 it as opaque data and hands it to the installer. The installer reads the
 `description = { … }` list to learn **which files to write and where**.
 
+This grammar is the head unit's **Gracenote CDDB "CXF/HUB" update manifest**,
+reused here to deliver ordinary files: the USB software-download path is the
+installer's normal, keyless route for a Gracenote/CDDB database update, so a
+package shaped like one is accepted and its files are written to disk. The field
+meanings below marked *(verified)* were read directly from the decompiled
+installer, not guessed. (The 16-character banner `"SPA_PPLICATION  "` tags the
+stream as a DATA sub-type; main-application packages use `SPA_APPLICATION`.)
+
 The descriptor is one long comma-separated string, wrapped into 76-character
 quoted rows, with a fixed banner row first:
 
@@ -139,10 +147,10 @@ M=<nn>,Z=<total8hex>,W=001,V=0103110F1400
 
 | Token | Meaning                                                           |
 |-------|-------------------------------------------------------------------|
-| `M`   | file count, 2 decimal digits.                                     |
-| `Z`   | total of all file lengths, 8 hex digits.                          |
-| `W`   | writer revision; fixed `001` in every package we have seen.       |
-| `V`   | descriptor format stamp; fixed `0103110F1400`. (Exact semantics unconfirmed; treated as a format constant.) |
+| `M`   | **module count**, 2 decimal digits *(verified)*. A module may hold several files; our packer emits **one module per file**, so here `M` equals the file count. |
+| `Z`   | total size of all module data, 8 hex digits *(verified)*.         |
+| `W`   | sub-version, 3 digits *(verified field name)*. Observed `001`.    |
+| `V`   | 12-hex version stamp *(verified)*. We emit `0103110F1400`; the exact value is not critical (genuine Gracenote packages use other stamps, e.g. `050806110F00`) — it just has to be a well-formed stamp. |
 
 ### 3.2 Per-file entry (repeated)
 
@@ -155,21 +163,25 @@ F=<name>,a=<abs_offset8hex>,l=<len8hex>,i=00000000
 
 | Token | Meaning                                                                                 |
 |-------|-----------------------------------------------------------------------------------------|
-| `S`   | segment/record kind; fixed `46`.                                                        |
-| `N`   | record count for this entry; fixed `00000001`.                                          |
-| `B`   | storage backend tag; `CDDB` (the install database this path writes through).            |
-| `L`   | file length, 8 hex.                                                                      |
-| `A`   | attributes; `00000000` (none).                                                          |
-| `C`   | **CRC-32 of the file content**, 8 hex. The installer checks this.                       |
-| `P`   | **destination directory** the file is written to (see 3.3).                             |
-| `F`   | the filename to write.                                                                   |
-| `a`   | **absolute byte offset of this file's data within the whole `.vbf`**, 8 hex. Must point exactly at the file's bytes (after that block's 8-byte frame header). |
+| `S`   | **SW-Type** — a 1-byte section/software-type code *(verified)*. The installer reads it (at `module+0x1d0`) and **dispatches on it** to choose a write handler: `0x02`/`0x2d`/`0x1b`/`0x46` → `Write_Hdd` (write the payload as files into a directory), `0x2c` → `Write_HddSect`, anything else → skipped. `0x46` is the **CDDB/Gracenote** type; we use it because it is the installer's normal, keyless way to accept a package from USB and write it as files. |
+| `N`   | number of files in this module *(verified)*. Our packer uses one file per module → `00000001`. |
+| `B`   | block / partition name, ≤16 chars *(verified)*. Genuine CDDB packages use a versioned name (e.g. `CDDB_17_13_300`); we use `CDDB`. |
+| `L`   | module data length, 8 hex (equals the file length, since one file per module).          |
+| `A`   | load address; `00000000` on this path *(verified: addr)*.                               |
+| `C`   | **CRC-32 of the module's raw data** (the file), 8 hex *(verified)*. The installer checks this. |
+| `P`   | **destination directory** *(verified)*. The installer builds the path as `_snwprintf("%s%s", P, F)` — `P` concatenated with the filename, **verbatim, with no sanitisation** (so `..` works; see 3.3). For the known SW-Types (`16`/`2B`/`1D`/`46`) genuine packages leave `P` **empty** and the device fixes the destination (CDDB → `\HDD4\CDDB`); we set `P` ourselves to redirect into our app directory. |
+| `F`   | the filename to write, ≤64 chars *(verified)*.                                          |
+| `a`   | **absolute byte offset of this file's data within the whole `.vbf`**, 8 hex *(verified)*. Points at the file's bytes (after that block's 8-byte frame header). |
 | `l`   | file length again, 8 hex (equals `L`).                                                   |
-| `i`   | index/flags; `00000000`.                                                                |
+| `i`   | payload-block index, 0-based *(verified)*. We emit `00000000` for every entry (matching the genuine CDDB file). |
 
-`S`, `N`, `B`, `A`, `W`, `V`, `i` are fixed byte-for-byte in every package we
-have produced that installs cleanly. Treat them as format constants unless you
-are deliberately researching them.
+These field names are **verified from the decompiled installer** — the
+`Write_Hdd` dispatcher keyed on the SW-Type at `module+0x1d0`, and the
+destination built by `_snwprintf("%s%s", P, F)` with no sanitisation. The other
+named SW-Types are `0x16` LocalConfig, `0x2B` TrafficInfo and `0x1D`
+PstBuildSignalDB; we use `0x46` (CDDB/Gracenote) because it dispatches to
+`Write_Hdd` and is accepted off a USB stick. The byte values we emit for `S`,
+`N`, `B`, `A`, `W`, `V`, `i` are otherwise constant across our packages.
 
 ### 3.3 The destination path and the `..` trick
 
