@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbf-usb-pack — build USB app packages for the Volvo Sensus IHU</title>
+<meta name="description" content="Build and inspect USB-installable DATA/CDDB VBF app packages for the Volvo Sensus (SPA) head unit — entirely in your browser. No keys, no flashing, no upload.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <div class="brand">
+      <span class="chev" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 5 15 12 7 19"></polyline></svg>
+      </span>
+      <div>
+        <h1>vbf-usb-pack</h1>
+        <div class="tagline">Build &amp; inspect USB-installable app packages for the Volvo&nbsp;Sensus (SPA-era) IHU head unit — right here in your browser.</div>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge good">100% client-side</span>
+      <span class="badge">No keys · no SBL · no flashing</span>
+      <span class="badge">DATA / CDDB VBF</span>
+      <span class="badge">MIT</span>
+      <span class="badge"><a href="https://github.com/madboydwg/vbf-usb-pack">GitHub ↗</a></span>
+    </div>
+    <div class="note privacy">
+      <strong>Your files never leave this page.</strong> Packing and inspection run entirely in your browser — nothing is uploaded. This tool only lays out bytes and computes checksums; the head unit's own software-download does the install.
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="tabs" id="tabs">
+    <button data-tab="pack" class="active">Pack a .vbf</button>
+    <button data-tab="inspect">Inspect a .vbf</button>
+    <button data-tab="manifest">Manifest builder</button>
+    <button data-tab="install">Install &amp; docs</button>
+  </nav>
+
+  <!-- ================= PACK ================= -->
+  <section class="view active" id="view-pack">
+    <div class="panel">
+      <h2>Package files into a .vbf</h2>
+      <p class="sub">Add your app files (GUI exe, <code class="inline">ManifestFile.ini</code>, icons, DLLs…). The builder frames each file, writes the CDDB install descriptor, computes every CRC, and verifies the result before download.</p>
+
+      <div class="grid">
+        <div>
+          <label class="field" for="pkgid">PackageID <span class="req">*</span></label>
+          <input type="text" id="pkgid" value="0xDEADBEEF" spellcheck="false">
+          <div class="hint">Your app id. Keep it clear of OEM apps. Must match the one in your manifest.</div>
+        </div>
+        <div>
+          <label class="field" for="version">sw_version <span class="req">*</span></label>
+          <input type="text" id="version" value="AA" spellcheck="false">
+          <div class="hint">⚠ Must <strong>differ</strong> from the version already installed — up or down, just not the same, or the unit skips it.</div>
+        </div>
+      </div>
+
+      <details class="adv">
+        <summary>Advanced (destination path, part number, ECU address)</summary>
+        <div class="grid">
+          <div>
+            <label class="field" for="dest">Install destination (P=)</label>
+            <input type="text" id="dest" spellcheck="false">
+            <div class="hint">Auto-filled from PackageID. Edit only if you know why.</div>
+          </div>
+          <div>
+            <label class="field" for="partnum">DATA sw_part_number</label>
+            <input type="text" id="partnum" value="32218469" spellcheck="false">
+            <div class="hint">Value accepted by the Sensus USB software-load. Change per unit/market if needed.</div>
+          </div>
+          <div>
+            <label class="field" for="ecu">ecu_address</label>
+            <input type="text" id="ecu" value="0x1201" spellcheck="false">
+            <div class="hint">0x1201 = the IHU.</div>
+          </div>
+        </div>
+      </details>
+
+      <div class="drop" id="drop">
+        <strong>Drop files here</strong> or click to choose.<br>
+        <span style="font-size:13px">Order matters — put your manifest first. You can rename and reorder below.</span>
+        <input type="file" id="filein" multiple hidden>
+      </div>
+
+      <table class="files" id="filetable">
+        <thead><tr><th>#</th><th>Name on unit</th><th class="mono">Size</th><th class="mono">CRC-32</th><th></th></tr></thead>
+        <tbody id="filerows"><tr><td colspan="5" class="empty">No files yet.</td></tr></tbody>
+      </table>
+
+      <div class="actions">
+        <button class="primary" id="buildbtn" disabled>Build .vbf</button>
+        <button class="ghost" id="clearbtn">Clear</button>
+      </div>
+
+      <div class="result" id="packresult"></div>
+    </div>
+  </section>
+
+  <!-- ================= INSPECT ================= -->
+  <section class="view" id="view-inspect">
+    <div class="panel">
+      <h2>Inspect &amp; verify a .vbf</h2>
+      <p class="sub">Parse any DATA/CDDB VBF, list the files it installs and where, and re-check every CRC and offset.</p>
+      <div class="drop" id="idrop">
+        <strong>Drop a .vbf here</strong> or click to choose.
+        <input type="file" id="ifilein" accept=".vbf" hidden>
+      </div>
+      <div class="result" id="inspectresult"></div>
+    </div>
+  </section>
+
+  <!-- ================= MANIFEST ================= -->
+  <section class="view" id="view-manifest">
+    <div class="panel">
+      <h2>Build a ManifestFile.ini</h2>
+      <p class="sub">Generates a correctly encoded <strong>UTF-16LE (BOM, CRLF)</strong> manifest. Add it straight to the packer, or download it.</p>
+      <div class="grid">
+        <div>
+          <label class="field" for="m_name">Application name</label>
+          <input type="text" id="m_name" value="MyApp" spellcheck="false">
+        </div>
+        <div>
+          <label class="field" for="m_exe">GUI exe (ViewProcessName)</label>
+          <input type="text" id="m_exe" value="MyApp.exe" spellcheck="false">
+        </div>
+        <div>
+          <label class="field" for="m_pkgid">PackageID</label>
+          <input type="text" id="m_pkgid" value="0xDEADBEEF" spellcheck="false">
+        </div>
+        <div>
+          <label class="field" for="m_part">PartNumber</label>
+          <input type="text" id="m_part" value="DEADBEEF01AA" spellcheck="false">
+        </div>
+        <div>
+          <label class="field" for="m_cat">ApplicationCategory</label>
+          <select id="m_cat">
+            <option value="0">0 — NAVIGATION</option>
+            <option value="1" selected>1 — MEDIA (multimedia)</option>
+            <option value="2">2 — TELEPHONY</option>
+            <option value="3">3 — OTHER</option>
+          </select>
+        </div>
+        <div>
+          <label class="field" for="m_audio">AudioOutputPriority</label>
+          <select id="m_audio">
+            <option value="0" selected>0 — ENTERTAINMENT_MEDIA</option>
+            <option value="1">1 — INFOTAINMENT_OTHER</option>
+            <option value="2">2 — INFOTAINMENT_NAVI</option>
+            <option value="3">3 — INFOTAINMENT_TEL</option>
+          </select>
+        </div>
+        <div>
+          <label class="field" for="m_appver">ApplicationVersion</label>
+          <input type="number" id="m_appver" value="100000">
+        </div>
+        <div>
+          <label class="field" for="m_mem">UseApplicationMemory (KB)</label>
+          <input type="number" id="m_mem" value="10240">
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="m_add">Add to packer</button>
+        <button class="ghost" id="m_dl">Download ManifestFile.ini</button>
+      </div>
+      <div class="result" id="manifestresult"></div>
+      <div class="note" style="margin-top:16px">Icons referenced by the manifest (<code class="inline">icon.png</code> 84×84, <code class="inline">otaicon.png</code> 84×84, <code class="inline">miniicon.png</code> 80×80, <code class="inline">appicon.png</code> 176×176) are separate files you add in the packer.</div>
+    </div>
+  </section>
+
+  <!-- ================= INSTALL / DOCS ================= -->
+  <section class="view" id="view-install">
+    <div class="panel">
+      <h2>Install from USB</h2>
+      <ol class="steps">
+        <li>Build the <code class="inline">.vbf</code> in the <a href="#" data-goto="pack">Pack</a> tab.</li>
+        <li>Copy it to a USB stick. <strong>Then flush, eject, re-insert, and re-hash against the source</strong> — a hash taken right after copy can read the Windows write cache while the stick is still incomplete. A half-written VBF can be rejected or half-install.</li>
+        <li>Insert the stick in the car and install through the unit's own software-download / update path.</li>
+        <li>The installer checks each file's CRC-32 and writes it under your PackageID. Your app then launches as an ordinary IHU application.</li>
+      </ol>
+    </div>
+    <div class="panel">
+      <h2>What this is — and isn't</h2>
+      <p class="sub" style="margin-bottom:10px">Interoperability / repair tooling for end-of-life hardware the manufacturer no longer updates.</p>
+      <div class="note">It installs a <strong>user-space application</strong> on top of the existing firmware. It does <strong>not</strong> modify firmware and has no effect on any vehicle-control ECU.</div>
+      <div class="note danger">Contains <strong>no</strong> security-access / seed-key, <strong>no</strong> SBL, <strong>no</strong> UDS/DoIP flashing, <strong>no</strong> signing keys and <strong>no</strong> OEM binaries. This DATA path installs an <strong>unsigned</strong> container; if your unit requires a signed container here, this method will not apply to it. Use on your own unit, at your own risk — back up first.</div>
+      <p style="margin-top:16px">Full byte-level format, field by field: <a href="FORMAT.md">docs/FORMAT.md</a>. Command-line version (Python): <a href="https://github.com/madboydwg/vbf-usb-pack/blob/main/vbf_pack.py"><code class="inline">vbf_pack.py</code></a>. The browser packer here produces <strong>byte-identical</strong> output to the Python tool.</p>
+    </div>
+  </section>
+</div>
+
+<footer class="site">
+  <div class="wrap">
+    Community tooling for the Volvo Sensus IHU · MIT licensed ·
+    <a href="https://github.com/madboydwg/vbf-usb-pack">source on GitHub</a>.
+    Not affiliated with or endorsed by Volvo. All trademarks belong to their owners.
+  </div>
+</footer>
+
+<script src="vbf_pack.js"></script>
+<script>
+(function () {
+  'use strict';
+  var files = []; // {name, data: Uint8Array}
+
+  // ---- tabs ----
+  var tabs = document.getElementById('tabs');
+  function show(tab) {
+    document.querySelectorAll('nav.tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
+    document.querySelectorAll('section.view').forEach(function (s) { s.classList.toggle('active', s.id === 'view-' + tab); });
+  }
+  tabs.addEventListener('click', function (e) { if (e.target.dataset.tab) show(e.target.dataset.tab); });
+  document.querySelectorAll('[data-goto]').forEach(function (a) {
+    a.addEventListener('click', function (e) { e.preventDefault(); show(a.dataset.goto); });
+  });
+
+  // ---- helpers ----
+  function readFile(file) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(new Uint8Array(r.result)); };
+      r.onerror = rej; r.readAsArrayBuffer(file);
+    });
+  }
+  function fmtBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+  function hex8(n) { var s = (n >>> 0).toString(16).toUpperCase(); while (s.length < 8) s = '0' + s; return s; }
+  function download(name, bytes) {
+    var blob = new Blob([bytes], { type: 'application/octet-stream' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a'); a.href = url; a.download = name; a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  function sha256(bytes) {
+    var copy = bytes.slice();
+    return crypto.subtle.digest('SHA-256', copy.buffer).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---- destination auto-fill ----
+  var pkgid = document.getElementById('pkgid'), dest = document.getElementById('dest');
+  var destEdited = false;
+  dest.addEventListener('input', function () { destEdited = true; });
+  function syncDest() { if (!destEdited) dest.value = VBF.destForPackageId(pkgid.value.trim()); }
+  pkgid.addEventListener('input', syncDest); syncDest();
+
+  // ---- file table ----
+  var rows = document.getElementById('filerows'), buildbtn = document.getElementById('buildbtn');
+  function render() {
+    buildbtn.disabled = files.length === 0;
+    if (!files.length) { rows.innerHTML = '<tr><td colspan="5" class="empty">No files yet.</td></tr>'; return; }
+    rows.innerHTML = '';
+    files.forEach(function (f, i) {
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td class="mono">' + (i + 1) + '</td>' +
+        '<td><input type="text" value="' + esc(f.name) + '" data-i="' + i + '" class="namein"></td>' +
+        '<td class="mono">' + fmtBytes(f.data.length) + '</td>' +
+        '<td class="mono">' + hex8(VBF.crc32(f.data)) + '</td>' +
+        '<td style="white-space:nowrap">' +
+          '<button class="rowbtn" data-up="' + i + '">↑</button> ' +
+          '<button class="rowbtn" data-down="' + i + '">↓</button> ' +
+          '<button class="rowbtn" data-del="' + i + '">✕</button>' +
+        '</td>';
+      rows.appendChild(tr);
+    });
+  }
+  rows.addEventListener('input', function (e) {
+    if (e.target.classList.contains('namein')) files[+e.target.dataset.i].name = e.target.value;
+  });
+  rows.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.dataset.del != null) { files.splice(+t.dataset.del, 1); render(); }
+    else if (t.dataset.up != null) { var i = +t.dataset.up; if (i > 0) { var x = files[i]; files[i] = files[i - 1]; files[i - 1] = x; render(); } }
+    else if (t.dataset.down != null) { var j = +t.dataset.down; if (j < files.length - 1) { var y = files[j]; files[j] = files[j + 1]; files[j + 1] = y; render(); } }
+  });
+
+  function addFiles(list) {
+    var ps = Array.prototype.map.call(list, function (file) {
+      return readFile(file).then(function (data) { files.push({ name: file.name, data: data }); });
+    });
+    Promise.all(ps).then(render);
+  }
+
+  // drop zone wiring
+  function wireDrop(dropEl, inputEl, onFiles, multiple) {
+    dropEl.addEventListener('click', function () { inputEl.click(); });
+    inputEl.addEventListener('change', function () { if (inputEl.files.length) onFiles(inputEl.files); inputEl.value = ''; });
+    ['dragover', 'dragenter'].forEach(function (ev) { dropEl.addEventListener(ev, function (e) { e.preventDefault(); dropEl.classList.add('hot'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { dropEl.addEventListener(ev, function (e) { e.preventDefault(); dropEl.classList.remove('hot'); }); });
+    dropEl.addEventListener('drop', function (e) { if (e.dataTransfer.files.length) onFiles(multiple ? e.dataTransfer.files : [e.dataTransfer.files[0]]); });
+  }
+  wireDrop(document.getElementById('drop'), document.getElementById('filein'), addFiles, true);
+
+  document.getElementById('clearbtn').addEventListener('click', function () { files = []; render(); document.getElementById('packresult').classList.remove('show'); });
+
+  // ---- build ----
+  buildbtn.addEventListener('click', function () {
+    var box = document.getElementById('packresult');
+    try {
+      var raw = VBF.build(files, dest.value, {
+        partNumber: document.getElementById('partnum').value.trim(),
+        version: document.getElementById('version').value.trim(),
+        ecuAddress: parseInt(document.getElementById('ecu').value.trim(), 16)
+      });
+      var info = VBF.verify(raw);
+      var fname = (pkgid.value.trim().replace(/[^0-9a-zA-Z]/g, '') || 'app') + '_' + info.version + '.vbf';
+      download(fname, raw);
+      sha256(raw).then(function (h) {
+        box.className = 'result okbox show';
+        var rowsHtml = info.files.map(function (f) {
+          return '<div>' + esc(f.name) + '</div><div>' + fmtBytes(f.bytes) + ' · CRC32 ' + hex8(f.crc32) + ' → ' + esc(f.resolvedDir) + '</div>';
+        }).join('');
+        box.innerHTML = '<h3>✓ Built &amp; verified — <span class="pill ok">downloaded ' + esc(fname) + '</span></h3>' +
+          '<div class="kv"><div>sw_version</div><div>' + esc(info.version) + '</div>' +
+          '<div>sw_part_number</div><div>' + esc(info.partNumber) + '</div>' +
+          '<div>ecu_address</div><div>' + esc(info.ecuAddress) + '</div>' +
+          '<div>total size</div><div>' + fmtBytes(info.totalBytes) + '</div>' +
+          '<div>SHA-256</div><div style="word-break:break-all">' + h + '</div>' + rowsHtml + '</div>';
+      });
+    } catch (err) {
+      box.className = 'result errbox show';
+      box.innerHTML = '<h3><span class="pill err">error</span></h3><pre class="block">' + esc(err.message) + '</pre>';
+    }
+  });
+
+  // ---- inspect ----
+  wireDrop(document.getElementById('idrop'), document.getElementById('ifilein'), function (list) {
+    readFile(list[0]).then(function (raw) {
+      var box = document.getElementById('inspectresult');
+      try {
+        var info = VBF.verify(raw);
+        var rowsHtml = info.files.map(function (f, i) {
+          return '<tr><td class="mono">' + (i + 1) + '</td><td>' + esc(f.name) + '</td><td class="mono">' + fmtBytes(f.bytes) +
+            '</td><td class="mono">' + hex8(f.crc32) + '</td><td class="mono">' + esc(f.resolvedDir) + '</td></tr>';
+        }).join('');
+        box.className = 'result okbox show';
+        box.innerHTML = '<h3><span class="pill ok">valid</span> all CRCs &amp; offsets verified</h3>' +
+          '<div class="kv"><div>vbf_version</div><div>2.5</div>' +
+          '<div>sw_part_type</div><div>' + esc(info.partType) + '</div>' +
+          '<div>sw_part_number</div><div>' + esc(info.partNumber) + '</div>' +
+          '<div>sw_version</div><div>' + esc(info.version) + '</div>' +
+          '<div>ecu_address</div><div>' + esc(info.ecuAddress) + '</div>' +
+          '<div>file_checksum</div><div>' + esc(info.fileChecksum) + '</div></div>' +
+          '<table class="files" style="margin-top:14px"><thead><tr><th>#</th><th>File</th><th class="mono">Size</th><th class="mono">CRC-32</th><th class="mono">Installs to</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+      } catch (err) {
+        box.className = 'result errbox show';
+        box.innerHTML = '<h3><span class="pill err">invalid / failed check</span></h3><pre class="block">' + esc(err.message) + '</pre>';
+      }
+    });
+  }, false);
+
+  // ---- manifest ----
+  function manifestFields() {
+    return {
+      name: document.getElementById('m_name').value.trim(),
+      exe: document.getElementById('m_exe').value.trim(),
+      packageId: document.getElementById('m_pkgid').value.trim(),
+      partNumber: document.getElementById('m_part').value.trim(),
+      category: +document.getElementById('m_cat').value,
+      audio: +document.getElementById('m_audio').value,
+      appVersion: +document.getElementById('m_appver').value,
+      memKB: +document.getElementById('m_mem').value
+    };
+  }
+  document.getElementById('m_dl').addEventListener('click', function () {
+    download('ManifestFile.ini', VBF.buildManifest(manifestFields()));
+    var box = document.getElementById('manifestresult');
+    box.className = 'result okbox show';
+    box.innerHTML = '<h3><span class="pill ok">downloaded</span> ManifestFile.ini (UTF-16LE)</h3>';
+  });
+  document.getElementById('m_add').addEventListener('click', function () {
+    var data = VBF.buildManifest(manifestFields());
+    var existing = files.filter(function (f) { return f.name === 'ManifestFile.ini'; })[0];
+    if (existing) existing.data = data; else files.unshift({ name: 'ManifestFile.ini', data: data });
+    render();
+    var box = document.getElementById('manifestresult');
+    box.className = 'result okbox show';
+    box.innerHTML = '<h3><span class="pill ok">added</span> ManifestFile.ini is now first in the packer</h3>';
+    show('pack');
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

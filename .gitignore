@@ -1,0 +1,15 @@
+# Built packages (don't commit binaries)
+*.vbf
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

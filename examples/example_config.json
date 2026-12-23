@@ -1,0 +1,15 @@
+{
+  "_comment": "Pack spec for: python vbf_pack.py pack -c examples/example_config.json -o MyApp.vbf  |  Paths are relative to this file. Replace the your-build/* paths with YOUR files. PackageID (0xDEADBEEF) is your app id; set it in the manifest and in 'dest', and keep it clear of OEM apps.",
+  "dest": "HDD4\\z\\..\\..\\HDD3\\Qt\\0xDEADBEEF\\app\\",
+  "version": "AA",
+  "part_number": "32218469",
+  "ecu_address": "0x1201",
+  "files": [
+    { "name": "ManifestFile.ini", "path": "ManifestFile.template.ini" },
+    { "name": "App.exe", "path": "your-build/App.exe" },
+    { "name": "icon.png", "path": "your-build/icon.png" },
+    { "name": "otaicon.png", "path": "your-build/otaicon.png" },
+    { "name": "miniicon.png", "path": "your-build/miniicon.png" },
+    { "name": "appicon.png", "path": "your-build/appicon.png" }
+  ]
+}
