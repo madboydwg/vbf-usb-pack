@@ -83,6 +83,21 @@ package that fails its own CRC/offset checks.
    file's CRC-32 and writes it under your PackageID; your app then launches as
    an ordinary IHU application.
 
+### What it changes on the unit
+
+So you know exactly what the install touches:
+
+- **Your files**, written to your app directory (`\HDD3\Qt\<PackageID>\app\`).
+- **One metadata record.** Because the package borrows the CDDB software part
+  (`32218469`), the install bumps that part's version (e.g. `AA → AB`) and adds
+  a download-target record in the unit's part-number store
+  (`\SD\PartNumber\PartNumber3.bin`). This is the only persistent metadata
+  change. It is **IHU-local** — it is **not** reported to any other ECU or sent
+  over UDS/DoIP — and it is **reversible** (restore the prior bytes and
+  recompute the file's checksum).
+- Nothing else: no firmware, kernel, bootloader, registry persistence, or
+  vehicle-control ECU is modified.
+
 ## The version rule (read this)
 
 The installer uses the VBF header's `sw_version` to decide whether a package is
@@ -139,5 +154,8 @@ in issues or PRs. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE). Not affiliated with or endorsed by Volvo. All trademarks belong
-to their respective owners.
+[MIT](LICENSE). Interoperability / repair tooling, not affiliated with or
+endorsed by Volvo, Gracenote, or any component vendor. "Volvo", "Sensus",
+"Gracenote", "CDDB" and all other names are trademarks of their respective
+owners and are used here only descriptively, to identify the hardware and
+formats this tool interoperates with.
